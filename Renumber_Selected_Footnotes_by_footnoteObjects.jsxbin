@@ -1,0 +1,95 @@
+// Selection-based Chapter Endnote & Citation Renumbering Script (perfected)
+// Handles old symbols or numbers before tab
+// Preserves initial leading tab, ensures only one tab after new number
+
+if (app.documents.length === 0) {
+    alert("Please open a document before running the script.");
+    exit();
+}
+
+if (app.selection.length === 0) {
+    alert("Please select the chapter text (body or endnotes) before running the script.");
+    exit();
+}
+
+var startNumber = parseInt(prompt("Enter starting number:", "1"), 10);
+if (isNaN(startNumber)) {
+    alert("Invalid number. Script will stop.");
+    exit();
+}
+
+var doc = app.activeDocument;
+var sel = app.selection[0];
+var counter = startNumber;
+
+// -------------------------
+// Helper: get textStyleRanges by character style within selection
+// -------------------------
+function getTextRangesByStyleWithinSelection(selection, styleName) {
+    var ranges = [];
+    if (!selection.characters || selection.characters.length === 0) return ranges;
+    var tsr = selection.textStyleRanges;
+    for (var t = 0; t < tsr.length; t++) {
+        if (tsr[t].appliedCharacterStyle && tsr[t].appliedCharacterStyle.name === styleName) {
+            ranges.push(tsr[t]);
+        }
+    }
+    return ranges;
+}
+
+// -------------------------
+// 1. Renumber citations (cs_sup) inside selection
+// -------------------------
+var citationRanges = getTextRangesByStyleWithinSelection(sel, "cs_sup");
+for (var i = 0; i < citationRanges.length; i++) {
+    citationRanges[i].contents = String(counter);
+    counter++;
+}
+
+// -------------------------
+// 2. Renumber endnotes (END_LIST paragraphs) inside selection
+// -------------------------
+counter = startNumber;
+
+var endParas = [];
+if (sel.paragraphs && sel.paragraphs.length > 0) {
+    for (var p = 0; p < sel.paragraphs.length; p++) {
+        var para = sel.paragraphs[p];
+        if (para.appliedParagraphStyle && para.appliedParagraphStyle.name === "END_LIST") {
+            endParas.push(para);
+        }
+    }
+}
+
+var endRenumbered = 0;
+
+for (var j = 0; j < endParas.length; j++) {
+    var para = endParas[j];
+    try {
+        var contents = para.contents;
+
+        // Pattern explanation:
+        // ^(\t?)       → capture optional leading tab
+        // [^\t]+       → match anything (old number/symbol) up to
+        // \t           → first tab after old number
+        // Replace with: captured leading tab + newNumber + tab
+        contents = contents.replace(/^(\t?)[^\t]+\t/, "$1" + String(counter) + "\t");
+
+        para.contents = contents;
+        counter++;
+        endRenumbered++;
+    } catch (e) {
+        $.writeln("Error renumbering para " + (j+1) + ": " + e);
+    }
+}
+
+// -------------------------
+// Report
+// -------------------------
+alert(
+    "Renumbering complete.\n\n" +
+    "Started from: " + startNumber +
+    "\nCitations renumbered: " + citationRanges.length +
+    "\nEndnote paragraphs found: " + endParas.length +
+    "\nEndnote paragraphs renumbered: " + endRenumbered
+);
